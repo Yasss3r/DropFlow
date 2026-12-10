@@ -24,7 +24,15 @@
       },
       {
         "name": "FOURNISSEUR",
-        "description": "Fournisseur partenaire (dropshipping)"
+        "description": "Fournisseur partenaire (dropshipping). M1 l'aliase vers SUPPLIER."
+      },
+      {
+        "name": "SUPPLIER",
+        "description": "Fournisseur (DropFlow Hub) : publie et gère ses produits dans M1"
+      },
+      {
+        "name": "MERCHANT",
+        "description": "Marchand / e-commerçant (DropFlow Hub) : consulte le catalogue et réserve du stock dans M1"
       },
       {
         "name": "SERVICE",
@@ -198,7 +206,26 @@
         }
       ],
       "realmRoles": [
-        "FOURNISSEUR"
+        "FOURNISSEUR",
+        "SUPPLIER"
+      ]
+    },
+    {
+      "username": "marchand1",
+      "email": "marchand1@example.com",
+      "firstName": "Marchand",
+      "lastName": "Test",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Passw0rd!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "MERCHANT"
       ]
     },
     {

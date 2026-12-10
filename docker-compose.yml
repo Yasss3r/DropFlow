@@ -1,13 +1,21 @@
 # DropWear — plateforme complète.
-#   Développement : docker compose --profile infra up -d      (bases, Kafka, Keycloak) puis lancer les services depuis l'IDE
+#   Développement : docker compose --profile infra up -d      (bases, RabbitMQ, Kafka, Keycloak) puis lancer les services depuis l'IDE
 #   Démonstration : docker compose --profile all up -d --build (tout, ~21 conteneurs, 8 à 12 Go de RAM)
+#   M1 seul        : docker compose --profile infra up -d m1-db rabbitmq keycloak   puis M1 depuis l'IDE (voir Backend/m1-product-service/README.md)
 # Règle : UNE base par service, jamais partagée (un conteneur chacune, identifiants distincts).
+# Messagerie : M1 (Product & Stock) communique par RabbitMQ (échange dropflow.events.topic) ; Kafka reste pour les
+# microservices qui n'ont pas encore migré (order, return, fulfillment, ticketing...).
+# Les identifiants ${VAR:-défaut} ci-dessous sont des valeurs de DÉVELOPPEMENT : en production, les fournir par .env / secrets.
 name: dropwear
 
 x-spring-env: &spring-env
   CONFIG_SERVER_URL: http://config-server:8888
   EUREKA_URL: http://eureka-server:8761/eureka
   KAFKA_BOOTSTRAP: kafka:29092
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-dropflow}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-dropflow}
   # issuer = URL vue par le navigateur (claim « iss » des jetons) ; JWKS et token = URL interne au réseau Docker
   KEYCLOAK_ISSUER: http://localhost:8180/realms/dropwear
   KEYCLOAK_JWKS: http://keycloak:8080/realms/dropwear/protocol/openid-connect/certs
@@ -49,17 +57,6 @@ services:
     volumes: [order-db-data:/var/lib/postgresql/data]
     healthcheck: *pg-health
 
-  inventory-db:
-    image: postgres:16-alpine
-    profiles: [infra, all]
-    environment:
-      POSTGRES_DB: inventory_db
-      POSTGRES_USER: dropwear
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-dropwear}
-    ports: ["5435:5432"]
-    volumes: [inventory-db-data:/var/lib/postgresql/data]
-    healthcheck: *pg-health
-
   fulfillment-db:
     image: postgres:16-alpine
     profiles: [infra, all]
@@ -86,11 +83,16 @@ services:
       interval: 5s
       retries: 30
 
-  catalog-db:
+  # M1 — Product & Stock : base MongoDB dédiée (remplace catalog-db + inventory-db), authentification activée
+  m1-db:
     image: mongo:7.0
     profiles: [infra, all]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${M1_MONGO_USER:-m1}
+      MONGO_INITDB_ROOT_PASSWORD: ${M1_MONGO_PASSWORD:-m1dev}
+      MONGO_INITDB_DATABASE: m1_product_db
     ports: ["27017:27017"]
-    volumes: [catalog-db-data:/data/db]
+    volumes: [m1-db-data:/data/db]
     healthcheck: &mongo-health
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
@@ -138,6 +140,26 @@ services:
     depends_on:
       keycloak-db:
         condition: service_healthy
+
+  # ------------------------------------------------------------------ RabbitMQ (bus d'événements DropFlow : M1 <-> M3 / M7 ...)
+  # Console de gestion : http://localhost:15672  (identifiants : RABBITMQ_USER / RABBITMQ_PASSWORD, voir .env.example)
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    profiles: [infra, all]
+    hostname: rabbitmq                     # le répertoire de données RabbitMQ dépend du hostname : à garder stable
+    ports:
+      - "5672:5672"                        # AMQP
+      - "15672:15672"                      # console de gestion
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-dropflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-dropflow}
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]   # files, échanges et messages durables survivent au redémarrage
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
 
   # ------------------------------------------------------------------ Kafka (KRaft, sans Zookeeper)
   kafka:
@@ -231,16 +253,29 @@ services:
         condition: service_healthy
     restart: on-failure
 
-  catalog-service:
-    build: ./Backend/catalog-service
+  # M1 — Product & Stock Service (Yasser Chebbi) : catalogue B2B + stock partagé + réservations. MongoDB + RabbitMQ.
+  m1-product-service:
+    build: ./Backend/m1-product-service
     profiles: [all]
+    ports: ["8081:8081"]
     environment:
       <<: *spring-env
-      MONGO_URI: mongodb://catalog-db:27017/catalog_db
+      M1_MONGO_URI: mongodb://${M1_MONGO_USER:-m1}:${M1_MONGO_PASSWORD:-m1dev}@m1-db:27017/m1_product_db?authSource=admin
     depends_on:
-      <<: *spring-deps
-      catalog-db:
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      m1-db:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     restart: on-failure
 
   order-service:
@@ -254,20 +289,6 @@ services:
     depends_on:
       <<: *spring-deps
       order-db:
-        condition: service_healthy
-    restart: on-failure
-
-  inventory-service:
-    build: ./Backend/inventory-service
-    profiles: [all]
-    ports: ["8084:8084"]
-    environment:
-      <<: *spring-env
-      DB_URL: jdbc:postgresql://inventory-db:5432/inventory_db
-      DB_PASSWORD: ${DB_PASSWORD:-dropwear}
-    depends_on:
-      <<: *spring-deps
-      inventory-db:
         condition: service_healthy
     restart: on-failure
 
@@ -321,9 +342,9 @@ services:
 volumes:
   user-db-data:
   order-db-data:
-  inventory-db-data:
   fulfillment-db-data:
   return-db-data:
-  catalog-db-data:
+  m1-db-data:
+  rabbitmq-data:
   ticketing-db-data:
   keycloak-db-data:

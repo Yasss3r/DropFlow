@@ -15,19 +15,15 @@ spring:
           uri: lb://user-service
           predicates:
             - Path=/api/users/**
-        - id: catalog-service
-          uri: lb://catalog-service
+        # M1 — Product & Stock Service : catalogue B2B, stock partagé, réservations (remplace catalog + inventory)
+        - id: m1-product-service
+          uri: lb://m1-product-service
           predicates:
-            - Path=/api/catalog/**
+            - Path=/api/products/**
         - id: order-service
           uri: lb://order-service
           predicates:
             - Path=/api/cart/**,/api/orders/**
-        - id: inventory-service
-          uri: lb://inventory-service
-          predicates:
-            # /internal/inventory/reservations n'est volontairement PAS routé
-            - Path=/api/inventory/stocks/**,/api/inventory/alerts/**,/api/inventory/movements/**
         - id: return-service
           uri: lb://return-service
           predicates:

@@ -1,3 +1,5 @@
+> **⚠ Document historique (projet B2C DropWear).** Les services `catalog-service` et `inventory-service` décrits ci-dessous ont été **fusionnés dans M1 — Product & Stock Service** (MongoDB + RabbitMQ), conformément à la présentation officielle DropFlow Hub. Leur code est archivé dans `Backend/_legacy/`. La référence à jour (modèle, API, événements, sécurité, tests) est la section « 8. M1 — Product & Stock Service » du `README.md` racine.
+
 # Fiche 3 — Inventory Service (`inventory-service`)
 
 | Élément | Valeur |

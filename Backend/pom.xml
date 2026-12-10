@@ -15,9 +15,8 @@
         <module>eureka-server</module>
         <module>api-gateway</module>
         <module>user-service</module>
-        <module>catalog-service</module>
+        <module>m1-product-service</module>
         <module>order-service</module>
-        <module>inventory-service</module>
         <module>return-service</module>
         <module>ticketing-service</module>
         <module>fulfillment-service</module>

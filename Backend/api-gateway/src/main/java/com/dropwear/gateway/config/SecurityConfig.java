@@ -23,7 +23,6 @@ public class SecurityConfig {
                 .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .pathMatchers(HttpMethod.POST, "/api/users/register").permitAll()
-                .pathMatchers(HttpMethod.GET, "/api/catalog/**", "/api/inventory/stocks/**").permitAll()
                 .pathMatchers("/ws/**").permitAll()          // JWT vérifié dans la trame STOMP CONNECT
                 .pathMatchers("/internal/**").denyAll()      // jamais exposé à l'extérieur
                 .anyExchange().authenticated())
