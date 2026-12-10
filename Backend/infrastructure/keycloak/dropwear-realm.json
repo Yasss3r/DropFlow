@@ -134,6 +134,20 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "protocol": "openid-connect"
+    },
+    {
+      "clientId": "m2-integration-service",
+      "name": "m2-integration-service",
+      "description": "M2 : GET /api/products/sku/{sku} sur M1 (jeton client_credentials, rôle SERVICE)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "m2-integration-service-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
@@ -273,6 +287,14 @@
       "serviceAccountClientId": "carrier-simulator",
       "realmRoles": [
         "TRANSPORTEUR"
+      ]
+    },
+    {
+      "username": "service-account-m2-integration-service",
+      "enabled": true,
+      "serviceAccountClientId": "m2-integration-service",
+      "realmRoles": [
+        "SERVICE"
       ]
     }
   ]
