@@ -1,0 +1,12 @@
+package com.dropwear.m2.domain;
+
+public enum LogType {
+    SHOP_CONNECTED,
+    WEBHOOK_RECEIVED,
+    WEBHOOK_DUPLICATE,
+    SIGNATURE_REJECTED,
+    ORDER_IMPORTED,
+    ORDER_REJECTED,
+    ORDER_QUARANTINED,
+    SYNC_REQUESTED
+}

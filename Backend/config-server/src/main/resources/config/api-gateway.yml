@@ -20,6 +20,11 @@ spring:
           uri: lb://m1-product-service
           predicates:
             - Path=/api/products/**
+        # M2 — Integration Service : /api/webhooks/** est public (signature HMAC des boutiques), /api/integrations/** exige un JWT
+        - id: m2-integration-service
+          uri: lb://m2-integration-service
+          predicates:
+            - Path=/api/integrations/**,/api/webhooks/**
         - id: order-service
           uri: lb://order-service
           predicates:

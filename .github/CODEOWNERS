@@ -4,6 +4,7 @@
 /Backend/catalog-service/      @eya-github @aziz-github
 /Backend/inventory-service/    @yasser-github @youssef-github
 /Backend/m1-product-service/   @yasser-github
+/Backend/m2-integration-service/ @youssef-github
 /Backend/return-service/       @aziz-github @eya-github
 /Backend/ticketing-service/    @houssaine-github @benlakhal-github
 /Backend/fulfillment-service/  @benlakhal-github @houssaine-github

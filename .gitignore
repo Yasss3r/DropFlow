@@ -3,6 +3,7 @@ target/
 !.mvn/wrapper/maven-wrapper.jar
 *.class
 *.log
+Backend/m2-integration-service/demo/logs/
 
 # IDE
 .idea/

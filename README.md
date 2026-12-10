@@ -43,7 +43,7 @@ Acteurs : **Administrateur**, **Fournisseur**, **E-commerçant**, **Agent de con
 |keycloak|8180|PostgreSQL|OAuth2 / OIDC, jetons JWT, rôles|
 |rabbitmq|5672 (15672)|–|Événements métier asynchrones, files durables, DLT|
 |m1-product-service|8081|MongoDB|Catalogue B2B, produits, variantes, stock partagé, réservations (voir §8)|
-|m2-integration-service|8082|PostgreSQL|Boutiques, Webhooks, payloads JSONB|
+|m2-integration-service|8082|PostgreSQL|Boutiques, Webhooks, payloads JSONB (voir §9)|
 |m3-order-callcenter|8083|MySQL|Commandes, files d’appels, tentatives de confirmation|
 |m4-logistics-service|8084|PostgreSQL|Collectes, colis, bordereaux, expéditions|
 |m5-transaction-wallet|8085|PostgreSQL|Portefeuilles, règlements COD, commissions|
@@ -55,7 +55,7 @@ Acteurs : **Administrateur**, **Fournisseur**, **E-commerçant**, **Agent de con
 - **Synchrone (OpenFeign + Resilience4j)** : vérification de produit / SKU, lecture du prix fournisseur, décrément de stock, contrôle de commande.
 - **Asynchrone (RabbitMQ)** : `EXTERNAL_ORDER_IMPORTED`, `ORDER_CONFIRMED`, `ORDER_CANCELLED`, `PARCEL_DELIVERED`, `SHIPMENT_STATUS_UPDATED`, `EXCHANGE_APPROVED`, `PROFIT_CREDITED`, `STOCK_LOW_ALERT`, `WEBHOOK_SYNC_FAILED` et `EXCHANGE_LOGGED`.
 - **Échange RabbitMQ** : `dropflow.events.topic`, avec files durables par service, ACK manuel, idempotence et dead-letter queue.
-- **État de la migration** : **M1 communique exclusivement par RabbitMQ** (aucun Kafka dans M1). Les autres services du dépôt (`order`, `return`, `ticketing`, `fulfillment`…) conservent leur code et leur configuration actuels, dont Kafka ; ils n'ont pas été modifiés (voir §8.10).
+- **État de la migration** : **M1 et M2 communiquent exclusivement par RabbitMQ** (aucun Kafka dans M1 ni M2) ; `order-service` (M3) consomme déjà `EXTERNAL_ORDER_IMPORTED` sur RabbitMQ (voir §9). Les autres services du dépôt (`order`, `return`, `ticketing`, `fulfillment`…) conservent leur code et leur configuration actuels, dont Kafka ; ils n'ont pas été modifiés (voir §8.10).
 
 ## 4. Lancement
 
@@ -407,3 +407,36 @@ Contrôle complémentaire, hors `mvn` : `python Backend/m1-product-service/scrip
 - **Réplication / HA** de MongoDB et RabbitMQ non configurée (un seul nœud, développement).
 - **Rotation des identifiants Keycloak dev** et mappers `supplier_id` / `merchant_id` non provisionnés : par défaut l'identifiant métier est le `sub` du jeton.
 - Les autres documents de `Documentation/` (hors les deux fiches annotées) décrivent encore l'ancien découpage B2C ; ils n'ont pas été réécrits.
+
+## 9. M2 — Integration Service
+
+> Responsable : Youssef Jaouani. Code : `Backend/m2-integration-service/` ([README](Backend/m2-integration-service/README.md)).
+> Fiche : [`Documentation/Fiches/03-M2-integration-service.md`](Documentation/Fiches/03-M2-integration-service.md).
+
+M2 reçoit les **webhooks de commande** des boutiques (Shopify, WooCommerce), vérifie leur **signature HMAC-SHA256**,
+stocke le payload brut en **JSONB**, répond **202** puis, de façon asynchrone, normalise la commande (un adaptateur par
+plateforme), **vérifie chaque SKU auprès de M1** (`GET /api/products/sku/{sku}`, OpenFeign par nom Eureka, jeton
+`SERVICE`, circuit breaker) et publie **`EXTERNAL_ORDER_IMPORTED`** pour M3. M2 ne possède pas la commande (M3) et ne
+touche pas au stock (M3 décrémente auprès de M1 après confirmation).
+
+|Pair|Interaction avec M2|Mode|
+|--|--|--|
+|Boutiques|`POST /api/webhooks/{shopId}/orders` (signature HMAC, sans JWT) → `202`|REST via la Gateway|
+|M1|`GET /api/products/sku/{sku}` : SKU connu, produit `ACTIVE`, `availableStock` suffisant ; le `productId` est recopié dans l'événement|REST (jeton `SERVICE`)|
+|M3|`EXTERNAL_ORDER_IMPORTED` sur la file `m3.orders.imported` (clé `orders.imported`)|RabbitMQ|
+|M7|`WEBHOOK_SYNC_FAILED` sur `m7.webhooks.sync-failed` (clé `webhooks.sync-failed`) ; `WEBHOOK_RECEIVED` (clé `webhooks.received`)|RabbitMQ|
+
+- **RabbitMQ** : mêmes conventions que M1 (§8.6) — files durables avec DLQ sur `dropflow.events.dlx`, JSON plat
+  (`eventId`, `event`, `source: "M2"`, `timestamp`, `correlationId`), publisher confirms + `mandatory`, noms dans
+  `m2-integration-service.yml` (`dropflow.messaging.*`).
+- **Fiabilité** : import idempotent (boutique + identifiant externe) ; en cas d'indisponibilité de M1, 3 essais
+  (1 s, 2 s) puis dead-letter (`m2.webhooks.received.dlq`) et commande **en quarantaine**, rejouée par
+  `POST /api/integrations/shops/{id}/sync`.
+- **Sécurité** : webhooks publics à la Gateway mais signés ; gestion des boutiques réservée à `ADMIN`, `MERCHANT`
+  (alias `ECOMMERCANT`), `SUPPORT`. Client Keycloak `m2-integration-service` (rôle `SERVICE`) ajouté à `dropwear-realm.json`.
+- **Docker** : services `m2-db` (PostgreSQL, 5437) et `m2-integration-service` (8082) dans `docker-compose.yml`.
+- **Sans Docker** : profil `local` (H2, sans Keycloak), broker AMQP embarqué `Backend/infrastructure/dev-broker` et
+  simulateur du seul contrat M1 utilisé par M2 (`demo/M1ContractSimulator.java`) ; scripts `demo/start-local.sh`,
+  `demo/demo.sh`, `demo/async-test.sh` (atelier RabbitMQ du chapitre 7 : consommateur M3 arrêté puis redémarré).
+- **Tests** : `mvn -f Backend/m2-integration-service/pom.xml test` — 21 tests (signature, adaptateurs, import,
+  contrat Feign M2 → M1, contrat HTTP) ; `order-service` : `ImportedOrderListenerTest` (3).

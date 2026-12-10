@@ -1,0 +1,5 @@
+# Profil « local » : démonstration sans Keycloak. La Gateway route sans exiger de JWT.
+# Ne jamais activer ce profil en dehors d'un poste de développement.
+dropflow:
+  security:
+    enabled: false

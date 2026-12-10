@@ -98,6 +98,18 @@ services:
       interval: 5s
       retries: 20
 
+  # M2 — Integration Service : PostgreSQL (payloads de webhooks en JSONB)
+  m2-db:
+    image: postgres:16-alpine
+    profiles: [infra, all]
+    environment:
+      POSTGRES_DB: m2_integration_db
+      POSTGRES_USER: dropwear
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dropwear}
+    ports: ["5437:5432"]
+    volumes: [m2-db-data:/var/lib/postgresql/data]
+    healthcheck: *pg-health
+
   ticketing-db:
     image: mongo:7.0
     profiles: [infra, all]
@@ -278,6 +290,26 @@ services:
       start_period: 60s
     restart: on-failure
 
+  m2-integration-service:
+    build: ./Backend/m2-integration-service
+    profiles: [all]
+    ports: ["8082:8082"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:postgresql://m2-db:5432/m2_integration_db
+      DB_PASSWORD: ${DB_PASSWORD:-dropwear}
+      CLIENT_SECRET: ${M2_SERVICE_SECRET:-m2-integration-service-secret}
+    depends_on:
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      m2-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
   order-service:
     build: ./Backend/order-service
     profiles: [all]
@@ -289,6 +321,8 @@ services:
     depends_on:
       <<: *spring-deps
       order-db:
+        condition: service_healthy
+      rabbitmq:                      # consomme EXTERNAL_ORDER_IMPORTED (M2) sur m3.orders.imported
         condition: service_healthy
     restart: on-failure
 
@@ -345,6 +379,7 @@ volumes:
   fulfillment-db-data:
   return-db-data:
   m1-db-data:
+  m2-db-data:
   rabbitmq-data:
   ticketing-db-data:
   keycloak-db-data:
