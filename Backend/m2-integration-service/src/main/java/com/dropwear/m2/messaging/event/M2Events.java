@@ -46,12 +46,20 @@ public final class M2Events {
     /**
      * Commande de boutique normalisée et vérifiée auprès de M1 ; consommée par M3 (création de la commande, appel
      * de confirmation). Chaque ligne porte le productId de M1, nécessaire à M3 pour PUT /api/products/{id}/deduct.
+     *
+     * Les champs merchantId … quantity reprennent les noms du contrat de M3 (spec de la présentation :
+     * event, merchantId, productId, clientName, clientPhone, codAmount). productId / quantity ne sont remplis que pour
+     * une commande d'un seul article ; une commande de plusieurs articles se lit dans lines[].
      */
     public record ExternalOrderImported(String eventId, String event, String source, String importedOrderId,
                                         String shopId, String platform, String externalOrderId, String customerName,
                                         String customerPhone, String customerEmail, String shippingAddress,
                                         String shippingCity, String currency, BigDecimal totalAmount,
-                                        boolean cashOnDelivery, List<Line> lines, Instant timestamp, String correlationId) {
+                                        boolean cashOnDelivery, List<Line> lines,
+                                        String externalId, String merchantId, String clientName, String clientPhone,
+                                        String clientAddress, String clientCity, BigDecimal codAmount,
+                                        String productId, Integer quantity,
+                                        Instant timestamp, String correlationId) {
 
         public record Line(String sku, String productId, String supplierId, String title, int quantity, BigDecimal unitPrice) {
         }

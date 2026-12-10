@@ -53,6 +53,23 @@
   "timestamp": "2026-12-10T13:57:12Z", "correlationId": "cor_bfe0…" }
 ```
 
+### Contrat avec M3 (`m3-order-callcenter-service`)
+
+`EXTERNAL_ORDER_IMPORTED` porte aussi les champs au nom du contrat de M3 (spec de la présentation) :
+
+| Champ M3 | Valeur envoyée par M2 |
+|---|---|
+| `event` | `EXTERNAL_ORDER_IMPORTED` |
+| `externalId` | identifiant de la commande chez la plateforme (= `externalOrderId`) |
+| `merchantId` | identifiant Keycloak du marchand de la boutique ; à défaut, l'`shopId` |
+| `clientName`, `clientPhone`, `clientAddress`, `clientCity` | client et adresse de livraison normalisés |
+| `codAmount` | total si paiement à la livraison, sinon `0` |
+| `productId`, `quantity` | renseignés seulement si la commande a **un seul** article ; sinon `null` et le détail est dans `lines[]` |
+| `platform` | `SHOPIFY` / `WOOCOMMERCE` (`source` vaut `M2`, comme `source: "M1"` chez M1) |
+
+Pour recevoir ces messages, M3 doit lier sa file à l'exchange **`dropflow.events.topic`** avec la clé **`orders.imported`**
+(conventions de M1, README §8.6) et se connecter au RabbitMQ commun (port 5672, `RABBITMQ_USER` / `RABBITMQ_PASSWORD`).
+
 ## 3. Écarts et limites
 
 - **Vrai M1 non lancé sur le poste de développement** (pas de Docker) : le contrat M2 → M1 est vérifié par
