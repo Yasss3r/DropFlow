@@ -95,6 +95,15 @@ class OrderImportServiceTest {
         assertThat(event.getValue().lines()).extracting(M2Events.ExternalOrderImported.Line::productId)
                 .containsExactly("prd_tshirt", "prd_hoodie");   // M3 en a besoin pour PUT /api/products/{id}/deduct
         assertThat(event.getValue().cashOnDelivery()).isTrue();
+        // Champs au nom du contrat de M3 (spec : merchantId, productId, clientName, clientPhone, codAmount)
+        assertThat(event.getValue().clientName()).isEqualTo("Amine Ben Salah");
+        assertThat(event.getValue().clientPhone()).isEqualTo("+21622123456");
+        assertThat(event.getValue().clientCity()).isEqualTo("Tunis");
+        assertThat(event.getValue().codAmount()).isEqualByComparingTo("117");
+        assertThat(event.getValue().externalId()).isEqualTo("5847291038742");
+        assertThat(event.getValue().merchantId()).isEqualTo(raw.getShop().getId().toString());   // boutique sans marchand Keycloak
+        assertThat(event.getValue().productId()).isNull();   // 2 articles : lire lines[]
+        assertThat(event.getValue().quantity()).isNull();
     }
 
     @Test
