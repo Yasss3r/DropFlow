@@ -9,6 +9,20 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: update   # Validation 2 : remplacer par Flyway
+  # RabbitMQ : réception de EXTERNAL_ORDER_IMPORTED (M2) sur m3.orders.imported
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+    listener:
+      simple:
+        default-requeue-rejected: false   # échec définitif → m3.orders.imported.dlq (jamais de boucle de remise en file)
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
   security:
     oauth2:
       client:
