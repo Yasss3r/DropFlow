@@ -16,6 +16,7 @@
         <module>api-gateway</module>
         <module>user-service</module>
         <module>m1-product-service</module>
+        <module>m2-integration-service</module>
         <module>order-service</module>
         <module>return-service</module>
         <module>ticketing-service</module>
